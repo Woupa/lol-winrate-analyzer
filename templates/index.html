@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LoL Winrate Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #060c18; --bg2: #080f1c; --bg3: #0a1525;
+    --gold: #c89b3c; --gold2: #e8c87a; --gold-dim: rgba(200,155,60,.15);
+    --border: #1e2d42; --border2: #0e1d30;
+    --text: #e8e0cc; --text2: #6a8aaa; --text3: #3a5a7a;
+    --green: #4ade80; --green2: #86efac;
+    --orange: #f97316; --red: #e84057;
+    --font-title: 'Cinzel', serif; --font-body: 'Rajdhani', sans-serif;
+  }
+  html, body { background: var(--bg); color: var(--text); font-family: var(--font-body); min-height: 100vh; }
+  .screen { display: none; }
+  .screen.active { display: flex; }
+
+  /* ── LOGIN ── */
+  #screen-login {
+    min-height: 100vh; flex-direction: column; align-items: center;
+    justify-content: center; gap: 32px; padding: 32px 16px;
+  }
+  .logo-title { font-family: var(--font-title); color: var(--gold); font-size: 36px; letter-spacing: 6px; font-weight: 700; text-align: center; }
+  .logo-sub { color: var(--text3); font-size: 12px; letter-spacing: 4px; font-family: var(--font-body); margin-top: -8px; }
+  .login-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 32px; width: min(460px, 95vw);
+    display: flex; flex-direction: column; gap: 20px;
+  }
+  .field-label { font-family: var(--font-title); color: var(--gold); font-size: 10px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px; }
+  .field-input {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); font-family: var(--font-body);
+    font-size: 15px; padding: 10px 14px; outline: none; transition: border .2s;
+  }
+  .field-input:focus { border-color: var(--gold); }
+  .region-group { display: flex; gap: 8px; flex-wrap: wrap; }
+  .region-btn {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text2); font-family: var(--font-body); font-size: 13px;
+    padding: 8px 16px; cursor: pointer; transition: all .15s; letter-spacing: 1px;
+  }
+  .region-btn.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold); }
+  .btn-analyze {
+    background: linear-gradient(135deg, #c89b3c, #e8c87a);
+    border: none; border-radius: 8px; color: #060c18;
+    font-family: var(--font-title); font-size: 14px; font-weight: 700;
+    letter-spacing: 3px; padding: 14px; cursor: pointer;
+    transition: opacity .2s; text-transform: uppercase;
+  }
+  .btn-analyze:hover { opacity: .88; }
+  .btn-analyze:disabled { opacity: .4; cursor: not-allowed; }
+  .api-hint {
+    font-size: 12px; color: var(--text3); line-height: 1.6;
+    background: var(--bg3); border-left: 2px solid var(--gold-dim);
+    border-radius: 4px; padding: 10px 14px;
+  }
+  .api-hint a { color: var(--gold); text-decoration: none; }
+  .error-msg {
+    background: #1a0810; border: 1px solid rgba(232,64,87,.3);
+    border-radius: 6px; padding: 12px 16px;
+    color: var(--red); font-size: 14px; line-height: 1.5;
+  }
+
+  /* ── LOADING ── */
+  #screen-loading {
+    min-height: 100vh; flex-direction: column; align-items: center;
+    justify-content: center; gap: 28px; padding: 32px;
+  }
+  .loading-title { font-family: var(--font-title); color: var(--gold); font-size: 16px; letter-spacing: 4px; }
+  .progress-wrap {
+    width: min(480px, 90vw); background: var(--bg2);
+    border: 1px solid var(--border); border-radius: 8px; height: 8px; overflow: hidden;
+  }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, #c89b3c, #e8c87a); width: 0; transition: width .5s; }
+  .loading-step { color: var(--text2); font-size: 14px; letter-spacing: 1px; }
+  .loading-count { color: var(--text3); font-size: 12px; }
+  .btn-cancel {
+    background: none; border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text3); font-family: var(--font-body); font-size: 12px;
+    padding: 6px 18px; cursor: pointer; margin-top: 8px;
+  }
+
+  /* ── DASHBOARD ── */
+  #screen-dash { flex-direction: column; min-height: 100vh; }
+
+  /* Header */
+  .dash-header {
+    position: sticky; top: 0; z-index: 20; background: var(--bg);
+    border-bottom: 1px solid var(--border2); padding: 12px 24px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  .dash-logo { font-family: var(--font-title); color: var(--gold); font-size: 14px; letter-spacing: 3px; }
+  .dash-stats { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+  .dash-stat { text-align: center; }
+  .dash-stat-val { font-family: var(--font-title); font-size: 16px; font-weight: 700; }
+  .dash-stat-lbl { font-size: 10px; color: var(--text3); letter-spacing: 1.5px; }
+  .btn-reset {
+    background: none; border: 1px solid var(--border); border-radius: 4px;
+    color: var(--text3); font-family: var(--font-body); font-size: 12px;
+    padding: 5px 12px; cursor: pointer; letter-spacing: 1px;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex; overflow-x: auto; border-bottom: 1px solid var(--border2);
+    background: #070d1a; padding: 0 24px;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 10px 16px; cursor: pointer; white-space: nowrap;
+    font-family: var(--font-body); font-size: 12px; font-weight: 600;
+    letter-spacing: 1.2px; text-transform: uppercase;
+    border-bottom: 2px solid transparent; color: var(--text3);
+    transition: all .15s;
+  }
+  .tab.active { border-bottom-color: var(--gold); color: var(--gold); }
+
+  /* Content */
+  .dash-content { padding: 24px; max-width: 1100px; }
+  .tab-pane { display: none; flex-direction: column; gap: 24px; }
+  .tab-pane.active { display: flex; }
+
+  /* Insights */
+  .insights { display: flex; flex-direction: column; gap: 10px; margin-bottom: 4px; }
+  .insight {
+    background: var(--bg3); border: 1px solid rgba(200,155,60,.15);
+    border-left: 3px solid var(--gold); border-radius: 6px;
+    padding: 12px 18px; display: flex; align-items: flex-start; gap: 14px;
+  }
+  .insight-icon { font-size: 20px; flex-shrink: 0; margin-top: 1px; }
+  .insight-body {}
+  .insight-title { font-family: var(--font-title); color: var(--gold); font-size: 11px; letter-spacing: 1.5px; margin-bottom: 3px; }
+  .insight-text { color: #a0b8d0; font-size: 14px; line-height: 1.5; }
+
+  /* Stat cards row */
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; }
+  .card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 18px; flex: 1 1 120px;
+    position: relative; overflow: hidden;
+  }
+  .card::before { content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: var(--card-accent, var(--gold)); }
+  .card-label { font-size: 10px; color: var(--text3); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  .card-value { font-family: var(--font-title); font-size: 22px; font-weight: 700; color: var(--card-accent, var(--gold)); }
+  .card-sub { font-size: 12px; color: #4a5a6a; margin-top: 2px; }
+
+  /* Section */
+  .section-title {
+    font-family: var(--font-title); color: var(--gold); font-size: 11px;
+    letter-spacing: 3px; text-transform: uppercase; margin-bottom: 16px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border2);
+  }
+  .chart-wrap { position: relative; }
+  .chart-note { color: var(--text3); font-size: 12px; margin-top: 6px; }
+
+  /* Mini grid (day/month cards) */
+  .mini-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mini-card {
+    background: var(--bg2); border-radius: 8px; padding: 12px 14px;
+    min-width: 80px; text-align: center; flex: 1 1 80px;
+    border: 1px solid rgba(255,255,255,.04);
+  }
+  .mini-label { font-family: var(--font-title); color: var(--gold); font-size: 10px; margin-bottom: 4px; }
+  .mini-wr { font-size: 20px; font-weight: 700; }
+  .mini-total { color: #4a5a6a; font-size: 11px; margin-top: 1px; }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .dash-content { padding: 16px; }
+    .tab { padding: 8px 12px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══ LOGIN ══════════════════════════════════════════════════════════════════ -->
+<div id="screen-login" class="screen active">
+  <div>
+    <div class="logo-title">LOL WINRATE</div>
+    <div class="logo-sub">ANALYZER · PATTERNS · PRÉDICTIONS</div>
+  </div>
+
+  <div class="login-card">
+    <div>
+      <div class="field-label">Clé API Riot (Development)</div>
+      <input id="input-key" class="field-input" type="password" placeholder="RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
+    </div>
+    <div>
+      <div class="field-label">Riot ID</div>
+      <input id="input-riot" class="field-input" type="text" placeholder="Pseudo#TAG  (ex: Woupa784#EUW)" autocomplete="off">
+    </div>
+    <div>
+      <div class="field-label">Région</div>
+      <div class="region-group" id="region-group">
+        <button class="region-btn active" data-region="EUW">EUW</button>
+        <button class="region-btn" data-region="EUNE">EUNE</button>
+        <button class="region-btn" data-region="NA">NA</button>
+        <button class="region-btn" data-region="KR">KR</button>
+        <button class="region-btn" data-region="BR">BR</button>
+        <button class="region-btn" data-region="TR">TR</button>
+      </div>
+    </div>
+    <div id="login-error" class="error-msg" style="display:none"></div>
+    <button class="btn-analyze" id="btn-analyze" onclick="startAnalysis()">ANALYSER MON HISTORIQUE</button>
+    <div class="api-hint">
+      💡 La clé API dev expire toutes les 24h. Génère-la sur
+      <a href="https://developer.riotgames.com" target="_blank">developer.riotgames.com</a>.
+      Ta clé et ton pseudo sont sauvegardés localement (localStorage).
+    </div>
+    <div id="cache-badge" style="display:none;background:#0a1525;border:1px solid rgba(200,155,60,.25);border-radius:6px;padding:10px 14px;font-size:13px;color:#6a9aca;">
+      💾 <span id="cache-badge-text"></span>
+      <button onclick="analyzeFromCache()" style="background:var(--gold-dim);border:1px solid var(--gold);border-radius:4px;color:var(--gold);font-family:var(--font-body);font-size:12px;padding:4px 12px;cursor:pointer;margin-left:10px;letter-spacing:.5px;">Voir stats sans clé</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ LOADING ════════════════════════════════════════════════════════════════ -->
+<div id="screen-loading" class="screen">
+  <div class="logo-title" style="font-size:20px">ANALYSE EN COURS</div>
+  <div class="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+  <div class="loading-step" id="loading-step">Initialisation...</div>
+  <div class="loading-count" id="loading-count"></div>
+  <div id="loading-cache" style="color:#3a5a7a;font-size:12px;margin-top:4px;"></div>
+  <button class="btn-cancel" onclick="cancelAnalysis()">↩ Annuler</button>
+</div>
+
+<!-- ══ DASHBOARD ══════════════════════════════════════════════════════════════ -->
+<div id="screen-dash" class="screen">
+  <!-- Header -->
+  <div class="dash-header">
+    <span class="dash-logo">LOL WINRATE</span>
+    <div class="dash-stats" id="dash-stats"></div>
+    <button class="btn-reset" onclick="resetToLogin()">↩ RESET</button>
+  </div>
+  <!-- Tabs -->
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-tab="insights">⚡ Insights</div>
+    <div class="tab" data-tab="heures">⏰ Heures</div>
+    <div class="tab" data-tab="jours">📅 Jours</div>
+    <div class="tab" data-tab="mois">📆 Mois</div>
+    <div class="tab" data-tab="tendance">📈 Tendance</div>
+    <div class="tab" data-tab="mode">🎮 Mode</div>
+    <div class="tab" data-tab="champions">⚔ Champions</div>
+  </div>
+  <!-- Content -->
+  <div class="dash-content">
+
+    <!-- INSIGHTS -->
+    <div class="tab-pane active" id="pane-insights">
+      <div class="insights" id="insights-list"></div>
+      <div class="cards" id="overview-cards"></div>
+    </div>
+
+    <!-- HEURES -->
+    <div class="tab-pane" id="pane-heures">
+      <div class="cards" id="hour-cards"></div>
+      <div>
+        <div class="section-title">Winrate par heure de jeu</div>
+        <div class="chart-wrap"><canvas id="chart-hour" height="280"></canvas></div>
+        <div class="chart-note">Barres grises = 0 partie · Minimum 5 parties pour les recommandations</div>
+      </div>
+    </div>
+
+    <!-- JOURS -->
+    <div class="tab-pane" id="pane-jours">
+      <div class="cards" id="day-cards"></div>
+      <div>
+        <div class="section-title">Winrate par jour de la semaine</div>
+        <div class="chart-wrap"><canvas id="chart-day" height="280"></canvas></div>
+      </div>
+      <div class="mini-grid" id="day-grid"></div>
+    </div>
+
+    <!-- MOIS -->
+    <div class="tab-pane" id="pane-mois">
+      <div>
+        <div class="section-title">Winrate par mois de l'année</div>
+        <div class="chart-wrap"><canvas id="chart-month" height="280"></canvas></div>
+      </div>
+      <div class="mini-grid" id="month-grid"></div>
+    </div>
+
+    <!-- TENDANCE -->
+    <div class="tab-pane" id="pane-tendance">
+      <div>
+        <div class="section-title">Évolution du winrate (par mois calendaire)</div>
+        <div class="chart-wrap"><canvas id="chart-timeline" height="300"></canvas></div>
+      </div>
+      <div class="mini-grid" id="timeline-grid"></div>
+    </div>
+
+    <!-- MODE -->
+    <div class="tab-pane" id="pane-mode">
+      <div>
+        <div class="section-title">Winrate par mode de jeu</div>
+        <div class="chart-wrap"><canvas id="chart-queue" height="260"></canvas></div>
+      </div>
+      <div class="mini-grid" id="queue-grid"></div>
+    </div>
+
+    <!-- CHAMPIONS -->
+    <div class="tab-pane" id="pane-champions">
+      <div class="cards" id="champ-cards"></div>
+      <div>
+        <div class="section-title" id="champ-section-title">Champions joués</div>
+        <div class="chart-wrap"><canvas id="chart-champ"></canvas></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────────
+let pollTimer = null;
+let currentJobId = null;
+let selectedRegion = 'EUW';
+let charts = {};
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $('screen-' + name).classList.add('active');
+}
+
+function wrColor(wr) {
+  if (wr === null || wr === undefined) return '#1a2535';
+  if (wr >= 60) return '#4ade80';
+  if (wr >= 55) return '#86efac';
+  if (wr >= 50) return '#c89b3c';
+  if (wr >= 45) return '#f97316';
+  return '#e84057';
+}
+function wrLabel(wr) {
+  if (wr >= 60) return 'Excellent';
+  if (wr >= 55) return 'Bon';
+  if (wr >= 50) return 'Positif';
+  if (wr >= 45) return 'Négatif';
+  return 'Difficile';
+}
+
+// ── Persist API key & riot id ─────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  const saved = JSON.parse(localStorage.getItem('lol_prefs') || '{}');
+  if (saved.api_key) $('input-key').value = saved.api_key;
+  if (saved.riot_id) $('input-riot').value = saved.riot_id;
+  if (saved.region)  selectRegion(saved.region);
+
+  // Region buttons
+  document.querySelectorAll('.region-btn').forEach(btn => {
+    btn.addEventListener('click', () => selectRegion(btn.dataset.region));
+  });
+  // Tabs
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+  });
+
+  // Check cache
+  try {
+    const res  = await fetch('/api/cache-info', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
+    const data = await res.json();
+    if (data.total_matches > 0) {
+      $('cache-badge-text').textContent = `${data.total_matches} matchs en cache local`;
+      $('cache-badge').style.display = 'block';
+    }
+  } catch(e) {}
+});
+
+function analyzeFromCache() {
+  // Launch analysis with empty API key — backend will use cache
+  $('input-key').value = $('input-key').value || ' ';
+  startAnalysis();
+}
+
+function selectRegion(r) {
+  selectedRegion = r;
+  document.querySelectorAll('.region-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.region === r);
+  });
+}
+
+// ── Analysis ──────────────────────────────────────────────────────────────────
+async function startAnalysis() {
+  const apiKey = $('input-key').value.trim();
+  const riotId = $('input-riot').value.trim();
+  const err    = $('login-error');
+  err.style.display = 'none';
+
+  if (!apiKey) { err.textContent = 'Entre ta clé API.'; err.style.display = 'block'; return; }
+  if (!riotId || !riotId.includes('#')) { err.textContent = 'Entre ton Riot ID (Pseudo#TAG).'; err.style.display = 'block'; return; }
+
+  localStorage.setItem('lol_prefs', JSON.stringify({ api_key: apiKey, riot_id: riotId, region: selectedRegion }));
+
+  showScreen('loading');
+  $('progress-bar').style.width = '0%';
+  $('loading-step').textContent  = 'Envoi de la requête...';
+  $('loading-count').textContent = '';
+
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ api_key: apiKey, riot_id: riotId, region: selectedRegion }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) { showLoginError(data.error || 'Erreur serveur'); return; }
+    currentJobId = data.job_id;
+    pollTimer = setInterval(pollStatus, 2000);
+  } catch(e) {
+    showLoginError('Impossible de joindre le serveur. Vérifie que Flask tourne.');
+  }
+}
+
+async function pollStatus() {
+  if (!currentJobId) return;
+  try {
+    const res  = await fetch(`/api/status/${currentJobId}`);
+    const data = await res.json();
+
+    $('loading-step').textContent  = data.step || '...';
+    $('loading-count').textContent = data.total > 0 ? `${data.progress} / ${data.total} nouveaux matchs` : '';
+    if (data.cache_count > 0)
+      $('loading-cache').textContent = `💾 ${data.cache_count} matchs déjà en cache`;
+
+    const pct = data.total > 0 ? Math.round(data.progress / data.total * 100) : 10;
+    $('progress-bar').style.width = pct + '%';
+
+    if (data.status === 'error') {
+      clearInterval(pollTimer); pollTimer = null;
+      showLoginError(data.error);
+    } else if (data.status === 'done') {
+      clearInterval(pollTimer); pollTimer = null;
+      renderDashboard(data.result);
+    }
+  } catch(e) { /* ignore transient network errors */ }
+}
+
+function cancelAnalysis() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  currentJobId = null;
+  resetToLogin();
+}
+
+function showLoginError(msg) {
+  showScreen('login');
+  const err = $('login-error');
+  err.textContent   = msg;
+  err.style.display = 'block';
+}
+
+function resetToLogin() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {};
+  showScreen('login');
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + name));
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function renderDashboard(r) {
+  showScreen('dash');
+
+  // Header stats
+  $('dash-stats').innerHTML = [
+    { l: 'PARTIES',   v: r.total_games,   c: '#6a9aca' },
+    { l: 'WIN RATE',  v: r.overall_wr + '%', c: wrColor(r.overall_wr) },
+    r.best_hour  && { l: 'MEILLEURE H.', v: r.best_hour.label,  c: '#4ade80' },
+    r.best_champ && { l: 'BEST CHAMP',   v: r.best_champ.label, c: '#c89b3c' },
+  ].filter(Boolean).map(s => `
+    <div class="dash-stat">
+      <div class="dash-stat-val" style="color:${s.c}">${s.v}</div>
+      <div class="dash-stat-lbl">${s.l}</div>
+    </div>`).join('');
+
+  // Cache info banner
+  if (r.cache_info) {
+    const banner = document.createElement('div');
+    banner.style.cssText = 'background:#070d1a;border:1px solid #1e2d42;border-radius:6px;padding:8px 16px;font-size:12px;color:#3a5a7a;margin-bottom:8px;';
+    const newTxt = r.new_fetched > 0 ? ` · <span style="color:#4ade80">+${r.new_fetched} nouveaux</span>` : ' · <span style="color:#3a5a7a">à jour</span>';
+    banner.innerHTML = `💾 Cache : <span style="color:#6a9aca">${r.total_games} matchs</span> (${r.cache_info.oldest} → ${r.cache_info.newest})${newTxt}`;
+    $('pane-insights').prepend(banner);
+  }
+
+  // Insights
+  $('insights-list').innerHTML = r.insights.map(ins => `
+    <div class="insight">
+      <div class="insight-icon">${ins.icon}</div>
+      <div class="insight-body">
+        <div class="insight-title">${ins.title}</div>
+        <div class="insight-text">${ins.text}</div>
+      </div>
+    </div>`).join('');
+
+  // Overview cards
+  renderCards($('overview-cards'), [
+    r.best_hour  && { label: 'Meilleure heure', value: r.best_hour.label,  sub: `${r.best_hour.wr}% WR · ${r.best_hour.total} parties`,  color: '#4ade80' },
+    r.worst_hour && { label: 'Pire heure',      value: r.worst_hour.label, sub: `${r.worst_hour.wr}% WR`, color: '#e84057' },
+    r.best_day   && { label: 'Meilleur jour',   value: r.best_day.label,   sub: `${r.best_day.wr}% WR`,  color: '#4ade80' },
+    r.best_month && { label: 'Meilleur mois',   value: r.best_month.label, sub: `${r.best_month.wr}% WR`, color: '#86efac' },
+    r.best_champ && { label: 'Best champion',   value: r.best_champ.label, sub: `${r.best_champ.wr}% WR · ${r.best_champ.total}p`, color: '#c89b3c' },
+    { label: 'Winrate global', value: r.overall_wr + '%', sub: wrLabel(r.overall_wr), color: wrColor(r.overall_wr) },
+  ].filter(Boolean));
+
+  // Hour tab
+  renderCards($('hour-cards'), [
+    r.best_hour  && { label: 'Meilleure heure', value: r.best_hour.label,  sub: `${r.best_hour.wr}% WR · ${r.best_hour.total}p`,  color: '#4ade80' },
+    r.worst_hour && { label: 'Pire heure',      value: r.worst_hour.label, sub: `${r.worst_hour.wr}% WR`, color: '#e84057' },
+    { label: 'Winrate global', value: r.overall_wr + '%', sub: wrLabel(r.overall_wr), color: wrColor(r.overall_wr) },
+  ].filter(Boolean));
+  renderBarChart('chart-hour', r.hour_data, { unit: '%', refLine: 50 });
+
+  // Day tab
+  renderCards($('day-cards'), [
+    r.best_day && { label: 'Meilleur jour', value: r.best_day.label, sub: `${r.best_day.wr}% WR · ${r.best_day.total}p`, color: '#4ade80' },
+    { label: 'Winrate global', value: r.overall_wr + '%', color: wrColor(r.overall_wr) },
+  ].filter(Boolean));
+  renderBarChart('chart-day', r.day_data, { unit: '%', refLine: 50, maxBarThickness: 60 });
+  renderMiniGrid($('day-grid'), r.day_data.filter(d => d.total > 0));
+
+  // Month tab
+  renderBarChart('chart-month', r.month_data, { unit: '%', refLine: 50, maxBarThickness: 48 });
+  renderMiniGrid($('month-grid'), r.month_data.filter(m => m.total > 0));
+
+  // Timeline tab
+  renderLineChart('chart-timeline', r.timeline_data);
+  renderMiniGrid($('timeline-grid'), r.timeline_data);
+
+  // Queue tab
+  renderBarChart('chart-queue', r.queue_data, { unit: '%', refLine: 50, maxBarThickness: 70 });
+  renderMiniGrid($('queue-grid'), r.queue_data);
+
+  // Champions tab
+  const bestC = r.champ_data[0];
+  const topC  = r.champ_data.filter(c => c.total >= 5).sort((a,b) => b.wr - a.wr)[0];
+  renderCards($('champ-cards'), [
+    topC  && { label: 'Best WR (≥5 parties)', value: topC.label,  sub: `${topC.wr}% WR · ${topC.total}p`, color: '#4ade80' },
+    bestC && { label: 'Plus joué',            value: bestC.label, sub: `${bestC.wr}% WR · ${bestC.total}p`, color: '#6a9aca' },
+  ].filter(Boolean));
+  $('champ-section-title').textContent = `Champions joués (${r.champ_data.length} distincts)`;
+  renderHBarChart('chart-champ', r.champ_data);
+}
+
+// ── Chart helpers ─────────────────────────────────────────────────────────────
+const CHART_DEFAULTS = {
+  plugins: { legend: { display: false }, tooltip: { enabled: false } },
+  scales: {
+    x: { grid: { color: '#0e1d30' }, ticks: { color: '#4a6a8a', font: { family: 'Rajdhani', size: 11 } } },
+    y: { grid: { color: '#0e1d30' }, ticks: { color: '#4a6a8a', font: { family: 'Rajdhani', size: 11 } } },
+  },
+};
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+function renderBarChart(id, data, opts = {}) {
+  destroyChart(id);
+  const ctx = $(id).getContext('2d');
+  const labels = data.map(d => d.label);
+  const values = data.map(d => d.wr);
+  const colors = data.map(d => d.total > 0 ? wrColor(d.wr) : '#1a2535');
+
+  const annotations = opts.refLine != null ? {
+    plugins: {
+      annotation: {
+        annotations: { line50: { type: 'line', yMin: opts.refLine, yMax: opts.refLine, borderColor: 'rgba(200,155,60,.3)', borderDash: [6,4] } }
+      }
+    }
+  } : {};
+
+  charts[id] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{ data: values, backgroundColor: colors, borderRadius: 4, maxBarThickness: opts.maxBarThickness || 34 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => data[items[0].dataIndex].label,
+            label: item => {
+              const d = data[item.dataIndex];
+              if (!d.total) return 'Aucune partie';
+              return [`WR : ${d.wr}%  (${wrLabel(d.wr)})`, `${d.wins}V / ${d.total - d.wins}D · ${d.total} partie${d.total > 1 ? 's' : ''}`];
+            },
+          },
+          backgroundColor: '#0d1830', borderColor: 'rgba(200,155,60,.3)', borderWidth: 1,
+          titleColor: '#c89b3c', bodyColor: '#e8e0cc', titleFont: { family: 'Cinzel', size: 12 }, bodyFont: { family: 'Rajdhani', size: 13 },
+        },
+      },
+      scales: {
+        x: { grid: { color: '#0e1d30' }, ticks: { color: '#4a6a8a', font: { family: 'Rajdhani', size: 11 } } },
+        y: { min: 0, max: 100, grid: { color: '#0e1d30' }, ticks: { color: '#4a6a8a', font: { family: 'Rajdhani', size: 11 }, callback: v => v + '%' } },
+      },
+    },
+  });
+}
+
+function renderLineChart(id, data) {
+  destroyChart(id);
+  if (data.length < 2) {
+    $(id).parentElement.innerHTML = '<div style="color:#3a5a7a;text-align:center;padding:60px 0;font-family:Cinzel">Pas assez de données (min. 2 mois)</div>';
+    return;
+  }
+  const ctx = $(id).getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+  gradient.addColorStop(0,   'rgba(200,155,60,.3)');
+  gradient.addColorStop(1,   'rgba(200,155,60,.02)');
+
+  charts[id] = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.label),
+      datasets: [{
+        data: data.map(d => d.wr),
+        borderColor: '#c89b3c', borderWidth: 2.5,
+        backgroundColor: gradient, fill: true,
+        pointBackgroundColor: '#c89b3c', pointRadius: 4, pointHoverRadius: 6,
+        tension: 0.3,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => data[items[0].dataIndex].label,
+            label: item => {
+              const d = data[item.dataIndex];
+              return [`WR : ${d.wr}%`, `${d.wins}V / ${d.total - d.wins}D · ${d.total} parties`];
+            },
+          },
+          backgroundColor: '#0d1830', borderColor: 'rgba(200,155,60,.3)', borderWidth: 1,
+          titleColor: '#c89b3c', bodyColor: '#e8e0cc', titleFont: { family: 'Cinzel', size: 12 }, bodyFont: { family: 'Rajdhani', size: 13 },
+        },
+      },
+      scales: {
+        x: { grid: { color: '#0e1d30' }, ticks: { color: '#4a6a8a', font: { family: 'Rajdhani', size: 11 }, maxRotation: 30 } },
+        y: { min: 0, max: 100, grid: { color: '#0e1d30' }, ticks: { color: '#4a6a8a', font: { family: 'Rajdhani', size: 11 }, callback: v => v + '%' } },
+      },
+    },
+  });
+}
+
+function renderHBarChart(id, data) {
+  destroyChart(id);
+  const h = Math.max(300, data.length * 36);
+  $(id).height = h;
+  $(id).style.height = h + 'px';
+  const ctx = $(id).getContext('2d');
+  charts[id] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => d.label),
+      datasets: [{
+        data: data.map(d => d.wr),
+        backgroundColor: data.map(d => wrColor(d.wr)),
+        borderRadius: 3, maxBarThickness: 24,
+      }],
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => data[items[0].dataIndex].label,
+            label: item => {
+              const d = data[item.dataIndex];
+              return [`WR : ${d.wr}%  (${wrLabel(d.wr)})`, `${d.wins}V / ${d.total - d.wins}D · ${d.total} parties`];
+            },
+          },
+          backgroundColor: '#0d1830', borderColor: 'rgba(200,155,60,.3)', borderWidth: 1,
+          titleColor: '#c89b3c', bodyColor: '#e8e0cc', titleFont: { family: 'Cinzel', size: 12 }, bodyFont: { family: 'Rajdhani', size: 13 },
+        },
+      },
+      scales: {
+        x: { min: 0, max: 100, grid: { color: '#0e1d30' }, ticks: { color: '#4a6a8a', font: { family: 'Rajdhani', size: 11 }, callback: v => v + '%' } },
+        y: { grid: { display: false }, ticks: { color: '#c8c0aa', font: { family: 'Rajdhani', size: 12 } } },
+      },
+    },
+  });
+}
+
+function renderCards(container, cards) {
+  container.innerHTML = cards.map(c => `
+    <div class="card" style="--card-accent:${c.color || '#c89b3c'}">
+      <div class="card-label">${c.label}</div>
+      <div class="card-value">${c.value}</div>
+      ${c.sub ? `<div class="card-sub">${c.sub}</div>` : ''}
+    </div>`).join('');
+}
+
+function renderMiniGrid(container, items) {
+  container.innerHTML = items.map(d => `
+    <div class="mini-card" style="border-color:${d.wr ? wrColor(d.wr) + '44' : 'transparent'}">
+      <div class="mini-label">${d.label}</div>
+      <div class="mini-wr" style="color:${d.wr ? wrColor(d.wr) : '#3a5a7a'}">${d.wr != null ? d.wr + '%' : '—'}</div>
+      <div class="mini-total">${d.total} p.</div>
+    </div>`).join('');
+}
+</script>
+</body>
+</html>
